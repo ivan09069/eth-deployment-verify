@@ -263,7 +263,7 @@ test("rpc fails over when eth_getCode returns invalid result types", async () =>
 });
 
 test("malformed eth_getStorageAt words fail over and never pin the bad RPC", async () => {
-  const valid = "0x" + "0".repeat(24) + "11".repeat(40);
+  const valid = "0x" + "0".repeat(24) + "11".repeat(20);
   assert.equal(valid.length, 66);
   const badValues = [null, 0, "", "0x", "0x0", "0xabc",
     "0x" + "0".repeat(62), "0x" + "0".repeat(65),
