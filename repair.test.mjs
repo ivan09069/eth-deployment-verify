@@ -192,7 +192,7 @@ test("sourcify creation-only and incomplete artifacts fall through", async () =>
           json: async () => ({
             runtimeMatch: "match",
             compilation: { fullyQualifiedName: "contracts/C.sol:C", compilerVersion: "0.8.20" },
-            sources: { "C.sol": { content: "" }, "D.sol": { content: "contract D {}" } },
+            sources: { "C.sol": {}, "D.sol": { content: "contract D {}" } },
           }),
         };
       }
@@ -200,6 +200,34 @@ test("sourcify creation-only and incomplete artifacts fall through", async () =>
     },
   });
   assert.equal(incomplete.provider, "blockscout");
+});
+
+test("sourcify preserves empty Solidity files in complete runtime artifacts", async () => {
+  const urls = [];
+  const src = await loadVerifiedSource(11155111, ADDRESS, "", {
+    fetchImpl(url) {
+      urls.push(String(url));
+      return {
+        ok: true,
+        json: async () => ({
+          runtimeMatch: "exact_match",
+          compilation: {
+            name: "Contract",
+            compilerVersion: "v0.8.20+commit.a1b79de6",
+            compilerSettings: { optimizer: { enabled: false } },
+          },
+          sources: {
+            "Empty.sol": { content: "" },
+            "Contract.sol": { content: "contract Contract {}" },
+          },
+        }),
+      };
+    },
+  });
+  assert.equal(src.provider, "sourcify");
+  assert.equal(src.sources["Empty.sol"].content, "");
+  assert.equal(src.sources["Contract.sol"].content, "contract Contract {}");
+  assert.equal(urls.length, 1, "Sourcify should not fall back for valid empty content");
 });
 
 test("rpc skips a success body that omits result", async () => {
@@ -231,6 +259,32 @@ test("rpc fails over when eth_getCode returns invalid result types", async () =>
     seen.length = 0;
     await rpc("eth_getCode", ["0x1", "latest"]);
     assert.deepEqual(seen, ["https://good.example/rpc"]);
+  }
+});
+
+test("malformed eth_getStorageAt words fail over and never pin the bad RPC", async () => {
+  const valid = "0x" + "0".repeat(24) + "11".repeat(40);
+  assert.equal(valid.length, 66);
+  const badValues = [null, 0, "", "0x", "0x0", "0xabc",
+    "0x" + "0".repeat(62), "0x" + "0".repeat(65),
+    "0x" + "z".repeat(64), "0X" + "0".repeat(64)];
+  for (const bad of badValues) {
+    const seen = [];
+    const rpc = createRpc(["https://bad.example/rpc", "https://good.example/rpc"], async (url) => {
+      seen.push(String(url));
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ jsonrpc: "2.0", id: 1,
+          result: String(url).includes("bad") ? bad : valid }),
+      };
+    });
+    assert.equal(await rpc("eth_getStorageAt", [ADDRESS, "0x0", "latest"]), valid,
+      "bad=" + JSON.stringify(bad));
+    assert.deepEqual(seen, ["https://bad.example/rpc", "https://good.example/rpc"]);
+    seen.length = 0;
+    assert.equal(await rpc("eth_getStorageAt", [ADDRESS, "0x0", "latest"]), valid);
+    assert.deepEqual(seen, ["https://good.example/rpc"], "malformed RPC was pinned");
   }
 });
 
