@@ -55,10 +55,10 @@ function rpcLabel(url) {
 // authoritative "no code" answer, so null or any non-hex value marks a broken
 // endpoint and must trigger failover instead of pinning that endpoint.
 const HEX_DATA = /^0x(?:[0-9a-fA-F]{2})*$/;
-const HEX_QUANTITY_OR_DATA = /^0x[0-9a-fA-F]*$/;
+const HEX_STORAGE_WORD = /^0x[0-9a-fA-F]{64}$/;
 const RPC_RESULT_CHECKS = {
   eth_getCode: function(r) { return typeof r === "string" && HEX_DATA.test(r); },
-  eth_getStorageAt: function(r) { return typeof r === "string" && r.length > 2 && HEX_QUANTITY_OR_DATA.test(r); },
+  eth_getStorageAt: function(r) { return typeof r === "string" && HEX_STORAGE_WORD.test(r); },
 };
 
 async function rpcOnce(rpcUrl, method, params, fetchImpl) {
@@ -115,7 +115,7 @@ function sourcifyArtifact(data) {
   var sources = {};
   for (var i = 0; i < entries.length; i++) {
     var content = entries[i][1] && entries[i][1].content;
-    if (typeof content !== "string" || content.length === 0) return null;
+    if (typeof content !== "string") return null;
     sources[entries[i][0]] = { content: content };
   }
   var settings = compilation.compilerSettings || {};
